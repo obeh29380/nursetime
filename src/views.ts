@@ -480,6 +480,13 @@ function recordDiaper(type) {
     values: { changed_at: _dtStr(new Date()), type, user: getUsername() }
   });
 }
+function recordEvent(memo) {
+  htmx.ajax('POST', '/feedings', {
+    target: '#feedings-list',
+    swap: 'afterbegin',
+    values: { started_at: _dtStr(new Date()), memo, user: getUsername() }
+  });
+}
 
 function cancelBreast(side) {
   clearInterval(_state[side].ivId);
@@ -754,6 +761,8 @@ export function breastButtons(): string {
     <button class="diaper-btn" onclick="recordDiaper('\u3046\u3093\u3061')" type="button">💩 \u3046\u3093\u3061</button>
     <button class="diaper-btn" onclick="recordDiaper('\u304a\u3057\u3063\u3053')" type="button">💧 \u304a\u3057\u3063\u3053</button>
     <button class="diaper-btn" onclick="recordDiaper('\u4e21\u65b9')" type="button">💩💧 \u4e21\u65b9</button>
+    <button class="diaper-btn" onclick="recordEvent('\u3052\u3063\u3077')" type="button">💨 \u3052\u3063\u3077</button>
+    <button class="diaper-btn" onclick="recordEvent('嘔吐')" type="button">🤮 嘔吐</button>
   </div>
 </div>`;
 }
@@ -761,6 +770,7 @@ export function breastButtons(): string {
 export function feedingItem(f: Feeding): string {
   const isMilk = f.memo === "ミルク";
   const isLeft = f.memo === "左";
+  const isEvent = f.memo !== null && f.memo !== "左" && f.memo !== "右" && f.memo !== "ミルク";
   const duration = calcDuration(f.started_at, f.ended_at);
   const card = `<div class="tl-card"
       hx-get="/feedings/${f.id}/edit"
@@ -774,7 +784,7 @@ export function feedingItem(f: Feeding): string {
         ${isMilk ? '<span style="font-size:1rem;flex-shrink:0">🍼</span>' : ''}
       ${isMilk && f.bottle_type ? `<div class="bottle-content"><div class="bottle-info">${esc(f.bottle_type)}</div>${f.amount_ml ? `<div class="bottle-amount">${f.amount_ml}ml</div>` : ''}</div>` : ''}
         <div class="tl-card-info">
-          <span class="feeding-duration">${duration || "—"}</span>
+          ${isEvent ? `<span class="feeding-duration">${esc(f.memo!)}</span>` : `<span class="feeding-duration">${duration || "—"}</span>`}
           ${f.user ? `<span class="record-user">${esc(f.user)}</span>` : ""}
         </div>
         <button class="btn-sm btn-danger"
@@ -794,6 +804,18 @@ export function feedingItem(f: Feeding): string {
   </div>
   <div class="tl-cell-span2">${card}</div>
   <div class="tl-cell"></div>
+</div>`;
+  }
+  if (isEvent) {
+    return `
+<div class="tl-row" id="feeding-${f.id}">
+  <div class="tl-time">
+    <div class="tl-node">${fmtTime(f.started_at)}</div>
+    <div class="tl-line"></div>
+  </div>
+  <div class="tl-cell"></div>
+  <div class="tl-cell"></div>
+  <div class="tl-cell">${card}</div>
 </div>`;
   }
   return `
