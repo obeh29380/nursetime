@@ -108,3 +108,65 @@ export const diapers = {
     db.run("DELETE FROM diapers WHERE id = ?", [id]);
   },
 };
+
+export type DailyCount = { date: string; count: number };
+export type FeedingTypeCount = { label: string; count: number };
+export type HourlyCount = { hour: number; count: number };
+export type DailyMl = { date: string; ml: number };
+export type StatsData = {
+  dailyFeedings: DailyCount[];
+  dailyDiapers: DailyCount[];
+  feedingTypes: FeedingTypeCount[];
+  hourlyFeedings: HourlyCount[];
+  dailyMilkMl: DailyMl[];
+};
+
+export const stats = {
+  get(days: number): StatsData {
+    const cutoff = days > 0
+      ? new Date(Date.now() - (days - 1) * 86400000).toISOString().slice(0, 10)
+      : null;
+
+    const dailyFeedings = (cutoff
+      ? db.prepare(`SELECT date(started_at) as date, count(*) as count FROM feedings WHERE date(started_at) >= ? GROUP BY date ORDER BY date`).all(cutoff)
+      : db.prepare(`SELECT date(started_at) as date, count(*) as count FROM feedings GROUP BY date ORDER BY date`).all()
+    ) as DailyCount[];
+
+    const dailyDiapers = (cutoff
+      ? db.prepare(`SELECT date(changed_at) as date, count(*) as count FROM diapers WHERE date(changed_at) >= ? GROUP BY date ORDER BY date`).all(cutoff)
+      : db.prepare(`SELECT date(changed_at) as date, count(*) as count FROM diapers GROUP BY date ORDER BY date`).all()
+    ) as DailyCount[];
+
+    const rawTypes = (cutoff
+      ? db.prepare(`SELECT memo, bottle_type, count(*) as count FROM feedings WHERE date(started_at) >= ? GROUP BY memo, bottle_type`).all(cutoff)
+      : db.prepare(`SELECT memo, bottle_type, count(*) as count FROM feedings GROUP BY memo, bottle_type`).all()
+    ) as { memo: string | null; bottle_type: string | null; count: number }[];
+
+    const feedingTypes: FeedingTypeCount[] = rawTypes.map(r => {
+      let label = r.memo ?? "その他";
+      if (r.memo === "左") label = "母乳(左)";
+      else if (r.memo === "右") label = "母乳(右)";
+      else if (r.memo === "ミルク" && r.bottle_type) label = `哺乳瓶(${r.bottle_type})`;
+      else if (r.memo === "ミルク") label = "哺乳瓶";
+      return { label, count: r.count };
+    });
+
+    const rawHourly = (cutoff
+      ? db.prepare(`SELECT CAST(strftime('%H', started_at) AS INTEGER) as hour, count(*) as count FROM feedings WHERE date(started_at) >= ? GROUP BY hour`).all(cutoff)
+      : db.prepare(`SELECT CAST(strftime('%H', started_at) AS INTEGER) as hour, count(*) as count FROM feedings GROUP BY hour`).all()
+    ) as { hour: number; count: number }[];
+
+    const hourMap = new Map(rawHourly.map(r => [r.hour, r.count]));
+    const hourlyFeedings: HourlyCount[] = Array.from({ length: 24 }, (_, i) => ({
+      hour: i,
+      count: hourMap.get(i) ?? 0,
+    }));
+
+    const dailyMilkMl = (cutoff
+      ? db.prepare(`SELECT date(started_at) as date, CAST(sum(amount_ml) AS INTEGER) as ml FROM feedings WHERE memo='ミルク' AND amount_ml IS NOT NULL AND date(started_at) >= ? GROUP BY date ORDER BY date`).all(cutoff)
+      : db.prepare(`SELECT date(started_at) as date, CAST(sum(amount_ml) AS INTEGER) as ml FROM feedings WHERE memo='ミルク' AND amount_ml IS NOT NULL GROUP BY date ORDER BY date`).all()
+    ) as DailyMl[];
+
+    return { dailyFeedings, dailyDiapers, feedingTypes, hourlyFeedings, dailyMilkMl };
+  },
+};

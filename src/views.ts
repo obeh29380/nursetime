@@ -1,4 +1,4 @@
-import type { Feeding, Diaper } from "./db";
+import type { Feeding, Diaper, StatsData } from "./db";
 
 function esc(s: string): string {
   return s
@@ -317,6 +317,66 @@ button {
   padding: .75rem;
 }
 .empty { color: #999; font-size: .9rem; text-align: center; padding: 2rem 0; }
+/* Stats modal */
+.stats-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.45);
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.stats-modal {
+  background: #fff;
+  width: 100%;
+  max-width: 640px;
+  max-height: 85vh;
+  border-radius: 16px 16px 0 0;
+  overflow-y: auto;
+  padding: 1rem 1rem 2rem;
+  -webkit-overflow-scrolling: touch;
+}
+.stats-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: .75rem;
+}
+.stats-modal-header h2 { font-size: 1.1rem; margin: 0; }
+.stats-close-btn {
+  background: none;
+  border: none;
+  font-size: 1.2rem;
+  cursor: pointer;
+  color: #6b7280;
+  padding: .25rem .4rem;
+  border-radius: 4px;
+  min-height: auto;
+  line-height: 1;
+}
+.stats-close-btn:hover { color: #374151; background: #f3f4f6; }
+.stats-period-tabs { display: flex; gap: .4rem; margin-bottom: 1rem; }
+.stats-tab {
+  flex: 1;
+  padding: .4rem;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  background: #f3f4f6;
+  color: #374151;
+  cursor: pointer;
+  font-size: .85rem;
+  font-family: inherit;
+  font-weight: 500;
+  transition: background .1s;
+  min-height: auto;
+}
+.stats-tab:hover { background: #e5e7eb; }
+.stats-tab.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+.chart-section { margin-bottom: 1.25rem; }
+.chart-title { font-size: .82rem; font-weight: 600; color: #374151; margin-bottom: .4rem; }
+.chart-wrap { position: relative; height: 200px; }
+.chart-wrap-sm { height: 160px; }
 `;
 
 const SCRIPT = `
@@ -487,6 +547,105 @@ function cancelMilk() {
   document.getElementById('milk-btn-area').style.display = '';
   document.getElementById('milk-form-area').style.display = 'none';
 }
+function setStatsTab(btn) {
+  document.querySelectorAll('.stats-tab').forEach(function(b) { b.classList.remove('active'); });
+  btn.classList.add('active');
+}
+function _ensureChartJs(cb) {
+  if (typeof Chart !== 'undefined') { cb(); return; }
+  var s = document.getElementById('chartjs-script');
+  if (s) s.addEventListener('load', cb, { once: true });
+}
+window._statsChartInstances = [];
+function _initStatsCharts() {
+  var el = document.getElementById('_stats_json');
+  if (!el) return;
+  _ensureChartJs(function() {
+    window._statsChartInstances.forEach(function(c) { try { c.destroy(); } catch(e) {} });
+    window._statsChartInstances = [];
+    var d = JSON.parse(el.textContent);
+    function makeChart(id, config) {
+      var canvas = document.getElementById(id);
+      if (!canvas) return;
+      window._statsChartInstances.push(new Chart(canvas, config));
+    }
+    var allDates = Array.from(new Set(
+      d.dailyFeedings.map(function(r) { return r.date; }).concat(
+        d.dailyDiapers.map(function(r) { return r.date; }))
+    )).sort();
+    if (allDates.length > 0) {
+      var fm = {}, dm = {};
+      d.dailyFeedings.forEach(function(r) { fm[r.date] = r.count; });
+      d.dailyDiapers.forEach(function(r) { dm[r.date] = r.count; });
+      makeChart('chart-daily', {
+        type: 'bar',
+        data: {
+          labels: allDates,
+          datasets: [
+            { label: '授乳', data: allDates.map(function(dt) { return fm[dt]||0; }), backgroundColor: '#3b82f6', borderRadius: 3 },
+            { label: 'おむつ', data: allDates.map(function(dt) { return dm[dt]||0; }), backgroundColor: '#f59e0b', borderRadius: 3 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
+          scales: {
+            x: { ticks: { font: { size: 10 } } },
+            y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 10 } } }
+          }
+        }
+      });
+    }
+    if (d.feedingTypes.length > 0) {
+      makeChart('chart-types', {
+        type: 'doughnut',
+        data: {
+          labels: d.feedingTypes.map(function(r) { return r.label; }),
+          datasets: [{ data: d.feedingTypes.map(function(r) { return r.count; }),
+            backgroundColor: ['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#ec4899'] }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'right', labels: { font: { size: 11 }, boxWidth: 12 } } }
+        }
+      });
+    }
+    makeChart('chart-hourly', {
+      type: 'bar',
+      data: {
+        labels: d.hourlyFeedings.map(function(r) { return r.hour + '時'; }),
+        datasets: [{ label: '授乳回数', data: d.hourlyFeedings.map(function(r) { return r.count; }), backgroundColor: '#8b5cf6', borderRadius: 3 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { font: { size: 9 } } },
+          y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 10 } } }
+        }
+      }
+    });
+    if (d.dailyMilkMl.length > 0) {
+      makeChart('chart-milk', {
+        type: 'line',
+        data: {
+          labels: d.dailyMilkMl.map(function(r) { return r.date; }),
+          datasets: [{ label: 'ミルク量(ml)', data: d.dailyMilkMl.map(function(r) { return r.ml; }),
+            borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,.1)', fill: true, tension: .3, pointRadius: 3 }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { font: { size: 10 } } },
+            y: { beginAtZero: true, ticks: { font: { size: 10 } } }
+          }
+        }
+      });
+    }
+  });
+}
+document.addEventListener('htmx:afterSettle', _initStatsCharts);
 `;
 
 export function layout(body: string): string {
@@ -497,6 +656,7 @@ export function layout(body: string): string {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Nursetime</title>
   <script src="/htmx.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js" defer id="chartjs-script"></script>
   <style>${CSS}</style>
 </head>
 <body>
@@ -505,6 +665,7 @@ export function layout(body: string): string {
       <h1>🍼 Nursetime</h1>
       <div class="header-right">
         <input type="text" id="username-input" class="username-input" placeholder="ユーザ名" oninput="saveUsername(this.value)" maxlength="20" autocomplete="off">
+        <button type="button" class="settings-btn" hx-get="/stats" hx-target="#stats-modal-container" hx-swap="innerHTML" title="統計">📊</button>
         <button type="button" class="settings-btn" onclick="toggleSettings()" title="設定">⚙️</button>
       </div>
     </div>
@@ -525,6 +686,7 @@ export function layout(body: string): string {
     </div>
   </header>
   <div class="container">${body}</div>
+  <div id="stats-modal-container"></div>
   <script>${SCRIPT}</script>
 </body>
 </html>`;
@@ -789,4 +951,58 @@ export function allRecords(feedingItems: Feeding[], diaperItems: Diaper[]): stri
     return `<p class="empty">まだ記録がありません。</p>`;
   }
   return rows.map(r => r.html).join("");
+}
+
+function safeJson(data: unknown): string {
+  return JSON.stringify(data).replace(/<\//g, "<\\/");
+}
+
+export function statsChartsHtml(period: number, data: StatsData): string {
+  const hasDailyData = data.dailyFeedings.length > 0 || data.dailyDiapers.length > 0;
+  const hasTypeData = data.feedingTypes.length > 0;
+  const hasMilk = data.dailyMilkMl.length > 0;
+  if (!hasDailyData && !hasTypeData) {
+    return `<p class="empty">この期間のデータはありません。</p>`;
+  }
+  return `
+<script id="_stats_json" type="application/json">${safeJson(data)}<\/script>
+${hasDailyData ? `
+<div class="chart-section">
+  <div class="chart-title">日別 授乳・おむつ回数</div>
+  <div class="chart-wrap"><canvas id="chart-daily"></canvas></div>
+</div>` : ""}
+${hasTypeData ? `
+<div class="chart-section">
+  <div class="chart-title">授乳種別 内訳</div>
+  <div class="chart-wrap chart-wrap-sm"><canvas id="chart-types"></canvas></div>
+</div>` : ""}
+<div class="chart-section">
+  <div class="chart-title">時間帯別 授乳数</div>
+  <div class="chart-wrap"><canvas id="chart-hourly"></canvas></div>
+</div>
+${hasMilk ? `
+<div class="chart-section">
+  <div class="chart-title">日別 ミルク摂取量 (ml)</div>
+  <div class="chart-wrap"><canvas id="chart-milk"></canvas></div>
+</div>` : ""}`;
+}
+
+export function statsPanel(period: number, data: StatsData): string {
+  return `
+<div class="stats-overlay" id="stats-overlay" onclick="if(event.target===this)document.getElementById('stats-overlay').remove()">
+  <div class="stats-modal">
+    <div class="stats-modal-header">
+      <h2>📊 統計</h2>
+      <button type="button" class="stats-close-btn" onclick="document.getElementById('stats-overlay').remove()" title="閉じる">✕</button>
+    </div>
+    <div class="stats-period-tabs">
+      <button type="button" class="stats-tab${period === 7 ? " active" : ""}" hx-get="/stats/charts?period=7" hx-target="#stats-charts-area" hx-swap="innerHTML" onclick="setStatsTab(this)">7日</button>
+      <button type="button" class="stats-tab${period === 30 ? " active" : ""}" hx-get="/stats/charts?period=30" hx-target="#stats-charts-area" hx-swap="innerHTML" onclick="setStatsTab(this)">30日</button>
+      <button type="button" class="stats-tab${period === 0 ? " active" : ""}" hx-get="/stats/charts?period=0" hx-target="#stats-charts-area" hx-swap="innerHTML" onclick="setStatsTab(this)">全期間</button>
+    </div>
+    <div id="stats-charts-area">
+      ${statsChartsHtml(period, data)}
+    </div>
+  </div>
+</div>`;
 }

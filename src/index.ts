@@ -1,6 +1,6 @@
 import { Hono } from "hono";
-import { feedings, diapers } from "./db";
-import { layout, breastButtons, feedingItem, feedingEditForm, diaperItem, diaperEditForm, allRecords } from "./views";
+import { feedings, diapers, stats } from "./db";
+import { layout, breastButtons, feedingItem, feedingEditForm, diaperItem, diaperEditForm, allRecords, statsPanel, statsChartsHtml } from "./views";
 
 const app = new Hono();
 
@@ -148,5 +148,20 @@ app.delete("/diapers/:id", (c) => {
 });
 const port = Number(process.env.PORT ?? 3000);
 console.log(`Nursetime running on http://localhost:${port}`);
+
+// 統計ダッシュボード
+const ALLOWED_PERIODS = new Set([7, 30, 0]);
+
+app.get("/stats", (c) => {
+  const data = stats.get(7);
+  return c.html(statsPanel(7, data));
+});
+
+app.get("/stats/charts", (c) => {
+  const raw = Number(c.req.query("period") ?? "7");
+  const period = ALLOWED_PERIODS.has(raw) ? raw : 7;
+  const data = stats.get(period);
+  return c.html(statsChartsHtml(period, data));
+});
 
 export default { port, fetch: app.fetch };
