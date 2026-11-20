@@ -112,13 +112,13 @@ export const diapers = {
 export type DailyCount = { date: string; count: number };
 export type FeedingTypeCount = { label: string; count: number };
 export type HourlyCount = { hour: number; count: number };
-export type DailyMl = { date: string; ml: number };
+export type UserCount = { user: string; feedings: number; diapers: number };
 export type StatsData = {
   dailyFeedings: DailyCount[];
   dailyDiapers: DailyCount[];
   feedingTypes: FeedingTypeCount[];
   hourlyFeedings: HourlyCount[];
-  dailyMilkMl: DailyMl[];
+  userCounts: UserCount[];
 };
 
 export const stats = {
@@ -162,11 +162,27 @@ export const stats = {
       count: hourMap.get(i) ?? 0,
     }));
 
-    const dailyMilkMl = (cutoff
-      ? db.prepare(`SELECT date(started_at) as date, CAST(sum(amount_ml) AS INTEGER) as ml FROM feedings WHERE memo='ミルク' AND amount_ml IS NOT NULL AND date(started_at) >= ? GROUP BY date ORDER BY date`).all(cutoff)
-      : db.prepare(`SELECT date(started_at) as date, CAST(sum(amount_ml) AS INTEGER) as ml FROM feedings WHERE memo='ミルク' AND amount_ml IS NOT NULL GROUP BY date ORDER BY date`).all()
-    ) as DailyMl[];
+    const rawFeedingUsers = (cutoff
+      ? db.prepare(`SELECT COALESCE(user, '不明') as user, count(*) as count FROM feedings WHERE date(started_at) >= ? GROUP BY user`).all(cutoff)
+      : db.prepare(`SELECT COALESCE(user, '不明') as user, count(*) as count FROM feedings GROUP BY user`).all()
+    ) as { user: string; count: number }[];
 
-    return { dailyFeedings, dailyDiapers, feedingTypes, hourlyFeedings, dailyMilkMl };
+    const rawDiaperUsers = (cutoff
+      ? db.prepare(`SELECT COALESCE(user, '不明') as user, count(*) as count FROM diapers WHERE date(changed_at) >= ? GROUP BY user`).all(cutoff)
+      : db.prepare(`SELECT COALESCE(user, '不明') as user, count(*) as count FROM diapers GROUP BY user`).all()
+    ) as { user: string; count: number }[];
+
+    const userMap = new Map<string, { feedings: number; diapers: number }>();
+    rawFeedingUsers.forEach(r => userMap.set(r.user, { feedings: r.count, diapers: 0 }));
+    rawDiaperUsers.forEach(r => {
+      const e = userMap.get(r.user);
+      if (e) e.diapers = r.count;
+      else userMap.set(r.user, { feedings: 0, diapers: r.count });
+    });
+    const userCounts: UserCount[] = Array.from(userMap.entries())
+      .map(([user, c]) => ({ user, feedings: c.feedings, diapers: c.diapers }))
+      .sort((a, b) => a.user.localeCompare(b.user, 'ja'));
+
+    return { dailyFeedings, dailyDiapers, feedingTypes, hourlyFeedings, userCounts };
   },
 };

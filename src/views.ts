@@ -625,20 +625,22 @@ function _initStatsCharts() {
         }
       }
     });
-    if (d.dailyMilkMl.length > 0) {
-      makeChart('chart-milk', {
-        type: 'line',
+    if (d.userCounts.length > 0) {
+      makeChart('chart-user', {
+        type: 'bar',
         data: {
-          labels: d.dailyMilkMl.map(function(r) { return r.date; }),
-          datasets: [{ label: 'ミルク量(ml)', data: d.dailyMilkMl.map(function(r) { return r.ml; }),
-            borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,.1)', fill: true, tension: .3, pointRadius: 3 }]
+          labels: d.userCounts.map(function(r) { return r.user; }),
+          datasets: [
+            { label: '授乳', data: d.userCounts.map(function(r) { return r.feedings; }), backgroundColor: '#3b82f6', borderRadius: 3 },
+            { label: 'おむつ替え', data: d.userCounts.map(function(r) { return r.diapers; }), backgroundColor: '#f59e0b', borderRadius: 3 }
+          ]
         },
         options: {
           responsive: true, maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
+          plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
           scales: {
-            x: { ticks: { font: { size: 10 } } },
-            y: { beginAtZero: true, ticks: { font: { size: 10 } } }
+            x: { ticks: { font: { size: 11 } } },
+            y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 10 } } }
           }
         }
       });
@@ -960,7 +962,7 @@ function safeJson(data: unknown): string {
 export function statsChartsHtml(period: number, data: StatsData): string {
   const hasDailyData = data.dailyFeedings.length > 0 || data.dailyDiapers.length > 0;
   const hasTypeData = data.feedingTypes.length > 0;
-  const hasMilk = data.dailyMilkMl.length > 0;
+  const hasUsers = data.userCounts.length > 0;
   if (!hasDailyData && !hasTypeData) {
     return `<p class="empty">この期間のデータはありません。</p>`;
   }
@@ -980,10 +982,10 @@ ${hasTypeData ? `
   <div class="chart-title">時間帯別 授乳数</div>
   <div class="chart-wrap"><canvas id="chart-hourly"></canvas></div>
 </div>
-${hasMilk ? `
+${hasUsers ? `
 <div class="chart-section">
-  <div class="chart-title">日別 ミルク摂取量 (ml)</div>
-  <div class="chart-wrap"><canvas id="chart-milk"></canvas></div>
+  <div class="chart-title">ユーザ別 作業量</div>
+  <div class="chart-wrap"><canvas id="chart-user"></canvas></div>
 </div>` : ""}`;
 }
 
