@@ -110,12 +110,13 @@ export const diapers = {
 };
 
 export type DailyCount = { date: string; count: number };
+export type DailyDiaperCount = { date: string; unchi: number; oshikko: number };
 export type FeedingTypeCount = { label: string; count: number };
 export type HourlyCount = { hour: number; count: number };
 export type UserCount = { user: string; feedings: number; diapers: number };
 export type StatsData = {
   dailyFeedings: DailyCount[];
-  dailyDiapers: DailyCount[];
+  dailyDiapers: DailyDiaperCount[];
   feedingTypes: FeedingTypeCount[];
   hourlyFeedings: HourlyCount[];
   userCounts: UserCount[];
@@ -133,9 +134,9 @@ export const stats = {
     ) as DailyCount[];
 
     const dailyDiapers = (cutoff
-      ? db.prepare(`SELECT date(changed_at) as date, count(*) as count FROM diapers WHERE date(changed_at) >= ? GROUP BY date ORDER BY date`).all(cutoff)
-      : db.prepare(`SELECT date(changed_at) as date, count(*) as count FROM diapers GROUP BY date ORDER BY date`).all()
-    ) as DailyCount[];
+      ? db.prepare(`SELECT date(changed_at) as date, SUM(CASE WHEN type IN ('\u3046\u3093\u3061','\u4e21\u65b9') THEN 1 ELSE 0 END) as unchi, SUM(CASE WHEN type IN ('\u304a\u3057\u3063\u3053','\u4e21\u65b9') THEN 1 ELSE 0 END) as oshikko FROM diapers WHERE date(changed_at) >= ? GROUP BY date ORDER BY date`).all(cutoff)
+      : db.prepare(`SELECT date(changed_at) as date, SUM(CASE WHEN type IN ('\u3046\u3093\u3061','\u4e21\u65b9') THEN 1 ELSE 0 END) as unchi, SUM(CASE WHEN type IN ('\u304a\u3057\u3063\u3053','\u4e21\u65b9') THEN 1 ELSE 0 END) as oshikko FROM diapers GROUP BY date ORDER BY date`).all()
+    ) as DailyDiaperCount[];
 
     const rawTypes = (cutoff
       ? db.prepare(`SELECT memo, bottle_type, count(*) as count FROM feedings WHERE date(started_at) >= ? GROUP BY memo, bottle_type`).all(cutoff)

@@ -581,16 +581,21 @@ function _initStatsCharts() {
         d.dailyDiapers.map(function(r) { return r.date; }))
     )).sort();
     if (allDates.length > 0) {
-      var fm = {}, dm = {};
+      var fm = {}, um = {}, om = {};
       d.dailyFeedings.forEach(function(r) { fm[r.date] = r.count; });
-      d.dailyDiapers.forEach(function(r) { dm[r.date] = r.count; });
+      d.dailyDiapers.forEach(function(r) { um[r.date] = r.unchi; om[r.date] = r.oshikko; });
       makeChart('chart-daily', {
         type: 'bar',
         data: {
           labels: allDates,
           datasets: [
-            { label: '授乳', data: allDates.map(function(dt) { return fm[dt]||0; }), backgroundColor: '#3b82f6', borderRadius: 3 },
-            { label: 'おむつ', data: allDates.map(function(dt) { return dm[dt]||0; }), backgroundColor: '#f59e0b', borderRadius: 3 }
+            { type: 'line', label: '授乳', data: allDates.map(function(dt) { return fm[dt]||0; }),
+              borderColor: '#3b82f6', backgroundColor: 'rgba(59,130,246,.1)',
+              fill: false, tension: .3, pointRadius: 3, order: 0 },
+            { label: 'おしっこ', data: allDates.map(function(dt) { return om[dt]||0; }),
+              backgroundColor: '#7dd3fc', stack: 'diapers', order: 1 },
+            { label: 'うんち', data: allDates.map(function(dt) { return um[dt]||0; }),
+              backgroundColor: '#f59e0b', stack: 'diapers', order: 1 }
           ]
         },
         options: {
@@ -598,7 +603,7 @@ function _initStatsCharts() {
           plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
           scales: {
             x: { ticks: { font: { size: 10 } } },
-            y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 10 } } }
+            y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1, font: { size: 10 } } }
           }
         }
       });
